@@ -7,11 +7,13 @@ from mamba import SSM
 
 parser = argparse.ArgumentParser()
 
-parser.add_argument('--d_model', type=int, default=256)
+parser.add_argument('--d_model', type=int, default=512)
 parser.add_argument('--d_state', type=int, default=8)
 parser.add_argument('--ssm_ratio', type=int, default=2)
 parser.add_argument('--seq_len', type=int, default=256)
-parser.add_argument('--batch_size', type=int, default=128)
+parser.add_argument('--batch_size', type=int, default=64)
+parser.add_argument('--sort_by', type=str, choices=['cpu_time_total', 'cuda_time_total', 'None'], default='cuda_time_total')
+parser.add_argument('--row_limit', type=int, default=15)
 
 args = parser.parse_args()
 
@@ -34,7 +36,7 @@ def main():
             torch.profiler.ProfilerActivity.CUDA, # Only include if CUDA is available
         ],
         schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=2),
-        on_trace_ready=torch.profiler.tensorboard_trace_handler('./log/transformer'),
+        on_trace_ready=torch.profiler.tensorboard_trace_handler('./log/mamba'),
         record_shapes=True,
         profile_memory=True,
         with_stack=True
@@ -54,7 +56,7 @@ def main():
     # Print a summary of the results to the console, grouped by our custom labels.
     # The `group_by_input_shape` is useful for seeing how different tensor sizes perform.
     # The `group_by_stack_n` helps attribute time to specific lines of code.
-    print(prof.key_averages(group_by_input_shape=True).table(sort_by="cpu_time_total", row_limit=15))
+    print(prof.key_averages(group_by_input_shape=True).table(sort_by=args.sort_by, row_limit=args.row_limit))
 
     print("\n" + "-" * 50)
     print("To view the detailed trace, run the following command in your terminal:")
