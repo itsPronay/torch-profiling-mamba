@@ -1,0 +1,70 @@
+import argparse
+import torch
+import torch
+import torch.profiler
+from mamba import SSM
+
+
+parser = argparse.ArgumentParser()
+
+parser.add_argument('--d_model', type=int, default=256)
+parser.add_argument('--d_state', type=int, default=8)
+parser.add_argument('--ssm_ratio', type=int, default=2)
+parser.add_argument('--seq_len', type=int, default=256)
+parser.add_argument('--batch_size', type=int, default=128)
+
+args = parser.parse_args()
+
+def main():
+    # check for cuda availability 
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    model = SSM(d_model=args.d_model, d_state=args.d_state, ssm_ratio=args.ssm_ratio).to(device)
+    model.eval()
+
+    dummy_input = torch.randn(args.batch_size, args.seq_len, args.d_model).to(device)
+
+    print("\nModel and input tensor created. Starting profiler...")
+    print("-" * 50)
+
+    with torch.profiler.profile(
+        activities=[
+            torch.profiler.ProfilerActivity.CPU,
+            torch.profiler.ProfilerActivity.CUDA, # Only include if CUDA is available
+        ],
+        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=2),
+        on_trace_ready=torch.profiler.tensorboard_trace_handler('./log/transformer'),
+        record_shapes=True,
+        profile_memory=True,
+        with_stack=True
+    ) as prof:
+        # The profiler will step through a schedule of wait, warmup, and active phases.
+        # We need to call `prof.step()` at the end of each iteration.
+        for i in range(10):
+            # We only care about the forward pass for this example
+            with torch.no_grad():
+                model(dummy_input)
+            prof.step() # Notify the profiler that a step is complete
+
+    # --- Print Profiler Results ---
+    print("Profiler run complete. Printing summary...")
+    print("-" * 50)
+
+    # Print a summary of the results to the console, grouped by our custom labels.
+    # The `group_by_input_shape` is useful for seeing how different tensor sizes perform.
+    # The `group_by_stack_n` helps attribute time to specific lines of code.
+    print(prof.key_averages(group_by_input_shape=True).table(sort_by="cpu_time_total", row_limit=15))
+
+    print("\n" + "-" * 50)
+    print("To view the detailed trace, run the following command in your terminal:")
+    print("tensorboard --logdir=./log")
+    print("-" * 50)
+
+
+if __name__ == "__main__":
+    main()
+
+
+
+    
